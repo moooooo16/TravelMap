@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>旅行地图</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='lg' x1='0' y1='0' x2='1' y2='1'><stop stop-color='%23007aff'/><stop offset='1' stop-color='%2330c0b0'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23lg)'/><path d='M16 6a6 6 0 0 0-6 6c0 4.4 6 10.5 6 10.5s6-6.1 6-10.5a6 6 0 0 0-6-6z' fill='%23fff'/><circle cx='16' cy='12' r='2.3' fill='%23007aff'/><path d='M6 26c4-2.5 7 1.5 10 0s6-2.5 10 0' stroke='%23fff' stroke-width='1.7' fill='none' stroke-linecap='round' opacity='.9'/></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside id="side">
+    <header>
+      <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#007aff"/><stop offset="1" stop-color="#30c0b0"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#lg)"/><path d="M16 6a6 6 0 0 0-6 6c0 4.4 6 10.5 6 10.5s6-6.1 6-10.5a6 6 0 0 0-6-6z" fill="#fff"/><circle cx="16" cy="12" r="2.3" fill="#007aff"/><path d="M6 26c4-2.5 7 1.5 10 0s6-2.5 10 0" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" opacity=".9"/></svg>旅行地图 <small id="trip"></small></h1>
+      <input id="search" type="search" placeholder="搜索州、城市、景点、节日…" autocomplete="off">
+      <nav id="tabs">
+        <button data-tab="explore" class="on">探索</button>
+        <button data-tab="dates">日期</button>
+        <button data-tab="trip">行程</button>
+        <button data-tab="safety">安全</button>
+      </nav>
+    </header>
+    <main id="panel"></main>
+  </aside>
+  <div id="map"></div>
+  <dialog id="reader"></dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="data/base.js"></script>
+  <script src="data/states.js"></script>
+  <script src="data/yucatan.js"></script>
+  <script src="data/central.js"></script>
+  <script src="data/pacific.js"></script>
+  <script src="data/north.js"></script>
+  <script src="data/more.js"></script>
+  <script src="data/festivals.js"></script>
+  <script src="data/months.js"></script>
+  <script src="data/wiki.js"></script>
+  <script src="data/links.js"></script>
+  <script src="data/own.js"></script>
+  <script src="data/top.js"></script>
+  <script src="data/history.js"></script>
+  <script src="data/guide.js"></script>
+  <script src="data/photos.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
