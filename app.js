@@ -79,6 +79,7 @@ const borders = {}; // state code -> its GeoJSON geometry
 const HOVER = { className: "hover", direction: "top", offset: [0, -8], opacity: 1 };
 const hoverCard = (img, title, line, tags, text) =>
   `${img ? `<img src="${img}" alt="">` : ""}<b>${esc(title)}</b><div class="sub">${line}</div>${tags}<p>${esc(text)}</p>`;
+const boundLayer = L.layerGroup().addTo(map); // the chosen city's boundary
 const poiLayer = L.layerGroup().addTo(map), festLayer = L.layerGroup().addTo(map), tripLayer = L.layerGroup().addTo(map);
 
 const stateStyle = (code) =>
@@ -87,7 +88,20 @@ const stateStyle = (code) =>
     orange: { color: "#ff9500", weight: 1.5, dashArray: "5 5", fillColor: "#ff9500", fillOpacity: 0.1 },
     "": { color: "#8e8e93", weight: 0.7, dashArray: null, fillColor: "#fff", fillOpacity: 0 },
   })[level(code)];
-const paintStates = () => Object.entries(shapes).forEach(([code, layer]) => layer.setStyle(stateStyle(code)));
+const stateOf = (v) => (v.type === "state" ? v.id : v.type === "city" ? CITIES[v.id].state : v.type === "poi" ? POIS[v.id].state : "");
+const paintStates = () => Object.entries(shapes).forEach(([code, layer]) => {
+  layer.setStyle(stateStyle(code));
+  if (code !== stateOf(view) || tab !== "explore") return;
+  layer.setStyle({ weight: 3, dashArray: null, ...(level(code) === "red" ? {} : { color: "#1d1d1f" }) }); // the state being read
+  layer.bringToFront();
+});
+const CITY_BOUNDS = typeof BOUNDS === "undefined" ? {} : BOUNDS; // data/bounds.js: OpenStreetMap's boundary of each city's municipality
+function drawBounds() {
+  boundLayer.clearLayers();
+  const id = view.type === "city" ? view.id : view.type === "poi" ? POIS[view.id].city : "";
+  if (tab !== "explore" || !CITY_BOUNDS[id]) return;
+  L.geoJSON(CITY_BOUNDS[id], { interactive: false, style: { color: "#ea4335", weight: 2.5, dashArray: "6 5", fillColor: "#ea4335", fillOpacity: 0.05 } }).addTo(boundLayer);
+}
 const addShape = (code, layer) => {
   shapes[code] = layer;
   layer.setStyle(stateStyle(code));
@@ -172,6 +186,7 @@ function drawLegend() {
   legend.getContainer().innerHTML = `<div><span class="top-pin still">★</span> 全墨十大必去</div><b>景点种类</b> <span class="sub">点击筛选</span>${Object.entries(CATS).map(cat).join("")}
     <div class="pick ${all ? "off" : ""}" data-cat=""><i></i>${all ? "显示全部" : "✕ 清除筛选"}</div><hr>
     <div><i style="background:#ff3b30;opacity:.6"></i>危险区域</div><div><i style="border:1.5px dashed #ff9500"></i>部分地区有警告</div>
+    <div><i style="border:1.5px dashed #ea4335"></i>所选城市的边界（市镇）</div>
     <div><i style="background:#007aff;border-radius:50%"></i>城市（放大看景点）</div>`;
 }
 
@@ -536,6 +551,8 @@ function render(keepScroll = false) {
   drawFests();
   drawLegend();
   drawTrip();
+  paintStates();
+  drawBounds();
   document.querySelector('#tabs [data-tab="trip"]').textContent = liked.size ? `行程 ${liked.size}` : "行程";
 }
 function go(next, remember = true, fly = true) {
