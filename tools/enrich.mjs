@@ -3,9 +3,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const DATA = new URL("../data/", import.meta.url);
-const FILES = ["base", "states", "yucatan", "central", "pacific", "north", "more", "festivals", "months", "links", "own", "top", "history", "guide"];
+const FILES = ["base", "states", "yucatan", "central", "pacific", "north", "more", "festivals", "months", "links", "own", "top", "history", "guide", "mine"];
 const source = FILES.map((f) => readFileSync(new URL(`${f}.js`, DATA), "utf8")).join("\n");
-const { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES } = new Function(`${source}; return { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES };`)();
+const { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES, MINE } = new Function(`${source}; return { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES, MINE };`)();
 
 const FAR_KM = 50; // a Wikipedia coordinate further than this from ours is somebody's mistake
 const km = (a, b, c, d) => Math.hypot((a - c) * 111, (b - d) * 111 * Math.cos((a * Math.PI) / 180));
@@ -121,6 +121,7 @@ const PHOTOS = ${JSON.stringify(PHOTOS, null, 1)};
 }
 for (const zh of Object.keys(PHOTOS)) if (!POIS.some((p) => p.zh === zh)) delete PHOTOS[zh];
 
+for (const zh of MINE) if (!POIS.some((p) => p.zh === zh)) problems.push(`mine: nothing called ${zh}`);
 for (const zh of Object.keys(HISTORY)) if (!POIS.some((p) => p.zh === zh)) problems.push(`history: nothing called ${zh}`);
 for (const b of PAGES.flatMap((page) => page.sections)) for (const target of b.see) if (!POIS.some((p) => `poi:${p.zh}` === target)) problems.push(`background: nothing called ${target}`);
 for (const zh of Object.keys(OWN)) if (!POIS.some((p) => p.zh === zh)) problems.push(`own score: nothing called ${zh}`);

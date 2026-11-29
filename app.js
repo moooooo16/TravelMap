@@ -37,7 +37,7 @@ const DEFAULT_DANGER = Object.values(STATES).filter((s) => s.mine || s.us === 4)
 const danger = new Set(store.get("danger", DEFAULT_DANGER));
 document.title = `旅行地图 · ${TRIP}`;
 $("#trip").textContent = TRIP;
-const liked = new Set(store.get("liked", []).filter((zh) => POIS.some((p) => p.zh === zh))); // sights' names, for the trip
+const liked = new Set(store.get("liked", MINE).filter((zh) => POIS.some((p) => p.zh === zh))); // sights' names, for the trip
 const trip = { start: "", pace: 2 }; // the first city; sights a day
 const filters = { by: "stars", cats: new Set(), stars: 1, kids: false, elders: false, safe: false };
 let tab = "explore", view = { type: "home" }, month = 0, query = "";
