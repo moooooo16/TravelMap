@@ -20,17 +20,22 @@ for (const p of POIS) {
   p.top = Object.keys(TOP).indexOf(p.zh) + 1; // 1-10 for the country's ten, else 0
   p.own = OWN[p.zh] ?? p.stars; // two scores: the sight's own, and (stars) with elders and children along
 }
-// #s=<base64 of {l: liked names, d: red states}>: somebody's choices sent as a link. Opened, the page shows
-// theirs and saves nothing: the visitor's own stay as they were, until they merge or go back.
+// #s=<base64 of {l: liked names, d: red states}>: a version of the choices, sent as a link. Opened, the page works
+// on that version: a change rewrites the link in the address bar (the next version, to send back), and the
+// visitor's own saved choices stay as they were, until they merge or go back.
 const pack = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = (text) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
 let sent = null;
 try {
   if (location.hash.startsWith("#s=")) sent = unpack(location.hash.slice(3));
 } catch { /* a mangled link: the visitor's own choices */ }
-const mine = { get: (key, fallback) => (sent ? sent[key[0]] ?? fallback : store.get(key, fallback)), set: (key, value) => sent || store.set(key, value) };
+const mine = { get: (key, fallback) => (sent ? sent[key[0]] ?? fallback : store.get(key, fallback)), set: (key, value) => {
+  if (!sent) return store.set(key, value);
+  sent[key[0]] = value;
+  history.replaceState(null, "", `#s=${pack(sent)}`);
+} };
 const shareLink = () => `${location.origin}${location.pathname}#s=${pack({ l: [...liked], d: [...danger] })}`;
-const SHARE = '<button class="btn" data-act="share">复制分享链接</button> <span class="sub">链接里带着你的 ♡ 和标红的州。对方打开看到的是你的选择，他自己的不会被改。</span>';
+const SHARE = '<button class="btn" data-act="share">复制分享链接</button> <span class="sub">链接里带着当前的 ♡ 和标红的州。对方打开后可以接着改，再把新链接发回来。</span>';
 const DEFAULT_DANGER = Object.values(STATES).filter((s) => s.mine || s.us === 4).map((s) => s.code);
 const danger = new Set(mine.get("danger", DEFAULT_DANGER));
 document.title = `旅行地图 · ${TRIP}`;
@@ -497,8 +502,8 @@ function safetyView() {
 function render(keepScroll = false) {
   const panel = $("#panel"), top = panel.scrollTop;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-  const banner = sent ? `<div class="box orange"><b>你在看别人分享的选择</b> <span class="sub">${liked.size} 个 ♥，${danger.size} 个标红的州。在这里改动不会保存。</span>
-    <p><button class="btn" data-act="merge">把这些 ♥ 加到我的</button> <button class="btn" data-act="own">回到我自己的</button></p></div>` : "";
+  const banner = sent ? `<div class="box orange"><b>你在改一份分享来的版本</b> <span class="sub">${liked.size} 个 ♥，${danger.size} 个标红的州。你的改动会写进地址栏的链接里，改完把新链接发回去就是下一版。</span>
+    <p><button class="btn" data-act="share">复制新链接</button> <button class="btn" data-act="merge">把这些 ♥ 加到我自己的</button> <button class="btn" data-act="own">回到我自己的</button></p></div>` : "";
   panel.innerHTML = banner + (query ? searchView()
     : tab === "dates" ? datesView()
     : tab === "trip" ? tripView()
