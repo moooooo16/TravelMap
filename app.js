@@ -20,24 +20,22 @@ for (const p of POIS) {
   p.top = Object.keys(TOP).indexOf(p.zh) + 1; // 1-10 for the country's ten, else 0
   p.own = OWN[p.zh] ?? p.stars; // two scores: the sight's own, and (stars) with elders and children along
 }
-// #s=<base64 of {l: liked names, d: red states}>: somebody's choices sent as a link, taken over on opening.
+// #s=<base64 of {l: liked names, d: red states}>: somebody's choices sent as a link. Opened, the page shows
+// theirs and saves nothing: the visitor's own stay as they were, until they merge or go back.
 const pack = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = (text) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+let sent = null;
 try {
-  const sent = location.hash.startsWith("#s=") ? unpack(location.hash.slice(3)) : null;
-  if (sent) {
-    store.set("liked", sent.l);
-    store.set("danger", sent.d);
-    history.replaceState(null, "", location.pathname); // the plain address again: later changes are the visitor's
-  }
-} catch { /* a mangled link: the visitor's own choices stay */ }
+  if (location.hash.startsWith("#s=")) sent = unpack(location.hash.slice(3));
+} catch { /* a mangled link: the visitor's own choices */ }
+const mine = { get: (key, fallback) => (sent ? sent[key[0]] ?? fallback : store.get(key, fallback)), set: (key, value) => sent || store.set(key, value) };
 const shareLink = () => `${location.origin}${location.pathname}#s=${pack({ l: [...liked], d: [...danger] })}`;
-const SHARE = '<button class="btn" data-act="share">复制分享链接</button> <span class="sub">链接里带着你的 ♡ 和标红的州，对方打开就是同样的选择。</span>';
+const SHARE = '<button class="btn" data-act="share">复制分享链接</button> <span class="sub">链接里带着你的 ♡ 和标红的州。对方打开看到的是你的选择，他自己的不会被改。</span>';
 const DEFAULT_DANGER = Object.values(STATES).filter((s) => s.mine || s.us === 4).map((s) => s.code);
-const danger = new Set(store.get("danger", DEFAULT_DANGER));
+const danger = new Set(mine.get("danger", DEFAULT_DANGER));
 document.title = `旅行地图 · ${TRIP}`;
 $("#trip").textContent = TRIP;
-const liked = new Set(store.get("liked", MINE).filter((zh) => POIS.some((p) => p.zh === zh))); // sights' names, for the trip
+const liked = new Set(mine.get("liked", []).filter((zh) => POIS.some((p) => p.zh === zh))); // sights' names, for the trip
 const trip = { start: "", pace: 2 }; // the first city; sights a day
 const filters = { by: "stars", cats: new Set(), stars: 1, kids: false, elders: false, safe: false };
 let tab = "explore", view = { type: "home" }, month = 0, query = "";
@@ -499,14 +497,16 @@ function safetyView() {
 function render(keepScroll = false) {
   const panel = $("#panel"), top = panel.scrollTop;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-  panel.innerHTML = query ? searchView()
+  const banner = sent ? `<div class="box orange"><b>你在看别人分享的选择</b> <span class="sub">${liked.size} 个 ♥，${danger.size} 个标红的州。在这里改动不会保存。</span>
+    <p><button class="btn" data-act="merge">把这些 ♥ 加到我的</button> <button class="btn" data-act="own">回到我自己的</button></p></div>` : "";
+  panel.innerHTML = banner + (query ? searchView()
     : tab === "dates" ? datesView()
     : tab === "trip" ? tripView()
     : tab === "safety" ? safetyView()
     : view.type === "state" ? stateView(STATES[view.id])
     : view.type === "city" ? cityView(CITIES[view.id])
     : view.type === "poi" ? poiView(POIS[view.id])
-    : homeView();
+    : homeView());
   panel.scrollTop = keepScroll ? top : 0;
   drawPois();
   drawFests();
@@ -546,7 +546,7 @@ $("#panel").addEventListener("click", (e) => {
   if (like) {
     const name = POIS[+like.dataset.like].zh;
     liked.has(name) ? liked.delete(name) : liked.add(name);
-    store.set("liked", [...liked]);
+    mine.set("liked", [...liked]);
     return render(true);
   }
   const el = e.target.closest("[data-go],[data-fly],[data-cat],[data-month],[data-act]");
@@ -565,17 +565,19 @@ $("#panel").addEventListener("click", (e) => {
   }
   if (d.act === "back") return go(trail.pop() ?? { type: "home" }, false);
   if (d.act === "safety") tab = "safety";
+  if (d.act === "merge") store.set("liked", [...new Set([...store.get("liked", []), ...liked])]);
+  if (d.act === "merge" || d.act === "own") return location.replace(location.pathname); // the plain address: the visitor's own
   if (d.act === "share") {
     return navigator.clipboard.writeText(shareLink()).then(() => (el.textContent = "已复制 ✓"), () => (el.outerHTML = `<input class="field" value="${shareLink()}" onfocus="this.select()">`));
   }
   if (d.act === "clear") {
     liked.clear();
-    store.set("liked", []);
+    mine.set("liked", []);
   }
   if (d.act === "reset") {
     danger.clear();
     DEFAULT_DANGER.forEach((code) => danger.add(code));
-    store.set("danger", [...danger]);
+    mine.set("danger", [...danger]);
     paintStates();
   }
   render(Boolean(d.cat));
@@ -596,7 +598,7 @@ $("#panel").addEventListener("change", (e) => {
   if (d.filter) filters[d.filter] = d.filter === "stars" ? +e.target.value : d.filter === "by" ? e.target.value : e.target.checked;
   if (d.danger) {
     e.target.checked ? danger.add(d.danger) : danger.delete(d.danger);
-    store.set("danger", [...danger]);
+    mine.set("danger", [...danger]);
     paintStates();
   }
   if (d.trip === "month") month = +e.target.value;
