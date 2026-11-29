@@ -20,7 +20,7 @@ for (const p of POIS) {
   p.top = Object.keys(TOP).indexOf(p.zh) + 1; // 1-10 for the country's ten, else 0
   p.own = OWN[p.zh] ?? p.stars; // two scores: the sight's own, and (stars) with elders and children along
 }
-// The hearts and the red states live in the link, nowhere else: #s=<base64 of {l: liked names, d: red states}>.
+// The trip lives in the link, nowhere else: #s=<base64 of {l: liked names, d: red states, t: start and pace, m: month}>.
 // The plain address is always a clean start; a change rewrites the link in the address bar, which is the
 // version to send on. Whoever opens a link goes on from it and sends back the next one.
 const pack = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -31,12 +31,12 @@ try {
 } catch { /* a mangled link: the visitor's own choices */ }
 const mine = {
   get: (key, fallback) => sent?.[key[0]] ?? fallback,
-  set: (key, value) => {
-    sent = { l: [...liked], d: [...danger], [key[0]]: value };
+  set: () => { // after any change: the address bar becomes the new version
+    sent = { l: [...liked], d: [...danger], t: trip, m: month };
     history.replaceState(null, "", `#s=${pack(sent)}`);
   },
 };
-const shareLink = () => `${location.origin}${location.pathname}#s=${pack({ l: [...liked], d: [...danger] })}`;
+const shareLink = () => `${location.origin}${location.pathname}#s=${pack({ l: [...liked], d: [...danger], t: trip, m: month })}`;
 const SHARE = '<button class="btn" data-act="share">复制链接</button> <button class="btn" data-act="fresh">从头开始</button> <span class="sub">♡ 和标红的州只记在地址栏的链接里：发给别人，对方接着改，再把新链接发回来。不带链接打开网站就是从零开始。</span>';
 const DEFAULT_DANGER = Object.values(STATES).filter((s) => s.mine || s.us === 4).map((s) => s.code);
 const danger = new Set(mine.get("danger", DEFAULT_DANGER));
@@ -46,6 +46,11 @@ const liked = new Set(mine.get("liked", []).filter((zh) => POIS.some((p) => p.zh
 const trip = { start: "", pace: 2 }; // the first city; sights a day
 const filters = { by: "stars", cats: new Set(), stars: 1, kids: false, elders: false, safe: false };
 let tab = "explore", view = { type: "home" }, month = 0, query = "";
+if (sent) { // a link opens on the trip it carries
+  Object.assign(trip, sent.t);
+  month = sent.m ?? 0;
+  if (sent.l?.length) tab = "trip";
+}
 const trail = [];
 
 // "red": marked dangerous; "orange": an advisory for part of it; "": neither.
@@ -145,6 +150,20 @@ pages.onAdd = () => {
   return bar;
 };
 pages.addTo(map);
+const share = L.control({ position: "topright" });
+share.onAdd = () => {
+  const button = L.DomUtil.create("button", "share-button");
+  button.textContent = "🔗 分享行程";
+  button.title = "复制带着你的 ♡、行程设置和标红州的链接";
+  L.DomEvent.disableClickPropagation(button);
+  button.addEventListener("click", () =>
+    navigator.clipboard.writeText(shareLink()).then(
+      () => { button.textContent = "已复制链接 ✓"; setTimeout(() => (button.textContent = "🔗 分享行程"), 2000); },
+      () => { tab = "trip"; render(); }, // no clipboard: the trip page has the link to copy by hand
+    ));
+  return button;
+};
+share.addTo(map);
 // The sights' colours, each a switch of the same filter as the panel's chips.
 function drawLegend() {
   const all = !filters.cats.size;
@@ -607,6 +626,7 @@ $("#panel").addEventListener("change", (e) => {
   }
   if (d.trip === "month") month = +e.target.value;
   else if (d.trip) trip[d.trip] = d.trip === "pace" ? +e.target.value : e.target.value;
+  if (d.trip) mine.set();
   if (d.filter || d.danger || d.trip) render(true);
 });
 $("#panel").addEventListener("input", (e) => {
