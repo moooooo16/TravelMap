@@ -1,12 +1,14 @@
-// The map and the side panel. Data: data/*.js (STATES, CITIES, POIS, FESTIVALS, MONTHS, CLIMATE, WIKI, LINKS, OWN, TOP, HISTORY, PAGES, PHOTOS, TRIP, ADVISORY).
+// The map and the side panel of one country (COUNTRY and CODE: boot.js). Data: data/base.js, then data/<code>/*.js
+// (STATES, CITIES, POIS, FESTIVALS, MONTHS, CLIMATE, YEAR, WIKI, LINKS, OWN, TOP, HISTORY, PAGES, PHOTOS, BOUNDS;
+// ADVISORY, and with it the 安全 tab, only where the country has travel advisories by state).
 
-const GEO_URL = "https://raw.githubusercontent.com/angelnmara/geojson/master/mexicoHigh.json"; // the 32 states' borders
-const CARTO_KEY = "cb1_5i5b_1_c4263905710062f231aa4629"; // carto.com/basemaps/apikey: seen by whoever opens the page
-const CATS = { 遗址: ["🏛", "#a2845e"], 自然: ["🌿", "#30b050"], 海滩: ["🏖", "#00a5c8"], 博物馆: ["🖼", "#5856d6"], 古城: ["⛪", "#ff9500"], 乐园: ["🎡", "#ff2d92"], 体验: ["🎭", "#af52de"], 美食: ["🌮", "#ff6b22"] };
+const CATS = COUNTRY.cats;
+const HOME_ZOOM = COUNTRY.view[2]; // the zoom that shows the whole country: the others are counted from it
+const SAFETY = typeof ADVISORY !== "undefined";
 const FAM = { kids: ["不适合小孩", "小孩需留意", "适合小孩"], elders: ["不适合老人", "老人需留意", "适合老人"] };
 const FAM_CLASS = ["no", "amber", "green"];
 // Zoomed out, only the best sights are on the map; each step in adds a star's worth.
-const minStars = (zoom) => (zoom <= 6 ? 5 : zoom === 7 ? 4 : zoom === 8 ? 3 : 1);
+const minStars = (zoom) => (zoom <= HOME_ZOOM + 1 ? 5 : zoom === HOME_ZOOM + 2 ? 4 : zoom === HOME_ZOOM + 3 ? 3 : 1);
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const q = encodeURIComponent;
@@ -20,7 +22,7 @@ for (const p of POIS) {
   p.top = Object.keys(TOP).indexOf(p.zh) + 1; // 1-10 for the country's ten, else 0
   p.own = OWN[p.zh] ?? p.stars; // two scores: the sight's own, and (stars) with elders and children along
 }
-// The trip lives in the link, nowhere else: #s=<base64 of {l: liked names, d: red states, t: start and pace, m: month}>.
+// The trip lives in the link, nowhere else, and a link is one country's: ?c=<code>#s=<base64 of {l: liked names, d: red states, t: start and pace, m: month}>.
 // The plain address is always a clean start; a change rewrites the link in the address bar, which is the
 // version to send on. Whoever opens a link goes on from it and sends back the next one.
 const pack = (value) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -33,15 +35,19 @@ const mine = {
   get: (key, fallback) => sent?.[key[0]] ?? fallback,
   set: () => { // after any change: the address bar becomes the new version
     sent = { l: [...liked], d: [...danger], t: trip, m: month };
-    history.replaceState(null, "", `#s=${pack(sent)}`);
+    history.replaceState(null, "", `${PLAIN}#s=${pack(sent)}`);
   },
 };
-const shareLink = () => `${location.origin}${location.pathname}#s=${pack({ l: [...liked], d: [...danger], t: trip, m: month })}`;
-const SHARE = '<button class="btn" data-act="share">复制链接</button> <button class="btn" data-act="fresh">从头开始</button> <span class="sub">♡ 和标红的州只记在地址栏的链接里：发给别人，对方接着改，再把新链接发回来。不带链接打开网站就是从零开始。</span>';
+const PLAIN = `${location.pathname}?c=${CODE}`; // the country's page with no trip
+const shareLink = () => `${location.origin}${PLAIN}#s=${pack({ l: [...liked], d: [...danger], t: trip, m: month })}`;
+const KEPT = SAFETY ? "♡、行程设置和标红的州" : "♡ 和行程设置"; // what a link carries
+const SHARE = `<button class="btn" data-act="share">复制链接</button> <button class="btn" data-act="fresh">从头开始</button> <span class="sub">${KEPT}只记在地址栏的链接里：发给别人，对方接着改，再把新链接发回来。不带链接打开就是从零开始。</span>`;
 const DEFAULT_DANGER = Object.values(STATES).filter((s) => s.mine || s.us === 4).map((s) => s.code);
 const danger = new Set(mine.get("danger", DEFAULT_DANGER));
-document.title = `旅行地图 · ${TRIP}`;
-$("#trip").textContent = TRIP;
+document.title = `旅行地图 · ${COUNTRY.zh}`;
+$("#trip").textContent = `${COUNTRY.flag} ${COUNTRY.zh} ▾`;
+$("#trip").href = location.pathname; // the list of countries
+document.querySelector('#tabs [data-tab="safety"]').hidden = !SAFETY;
 const liked = new Set(mine.get("liked", []).filter((zh) => POIS.some((p) => p.zh === zh))); // sights' names, for the trip
 const trip = { start: "", pace: 2 }; // the first city; sights a day
 const filters = { by: "stars", cats: new Set(), stars: 1, kids: false, elders: false, safe: false };
@@ -66,12 +72,9 @@ const gallery = (p) => [...new Set([photo(p), ...(MORE[p.zh] ?? [])].filter(Bool
 const site = (p) => LINKS[p.zh] || "";
 
 // ── the map ──
-const map = L.map("map", { zoomControl: false, minZoom: 4 }).setView([23.5, -102], 5);
+const map = L.map("map", { zoomControl: false, minZoom: HOME_ZOOM - 1 }).setView(COUNTRY.view.slice(0, 2), HOME_ZOOM);
 L.control.zoom({ position: "topright" }).addTo(map);
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  subdomains: "abcd", maxZoom: 19,
-}).addTo(map);
+tiles().addTo(map);
 map.createPane("pois").style.zIndex = 450; // over the states' shapes, under the cities' names
 const shapes = {}; // state code -> its layer
 const borders = {}; // state code -> its GeoJSON geometry
@@ -111,11 +114,12 @@ const addShape = (code, layer) => {
     go({ type: "state", id: code });
   });
 };
-fetch(GEO_URL)
+const codeOf = COUNTRY.geo.code; // a border's feature -> its state's code
+fetch(COUNTRY.geo.url)
   .then((response) => response.json())
-  .then((geo) => L.geoJSON(geo, { filter: (f) => f.properties.id.slice(3) in STATES, onEachFeature: (f, layer) => {
-    borders[f.properties.id.slice(3)] = f.geometry;
-    addShape(f.properties.id.slice(3), layer);
+  .then((geo) => L.geoJSON(geo, { filter: (f) => codeOf(f) in STATES, onEachFeature: (f, layer) => {
+    borders[codeOf(f)] = f.geometry;
+    addShape(codeOf(f), layer);
   } }).addTo(map))
   .catch(() => {
     // No borders (offline, the file moved): a circle on each state's cities, so that red still shows.
@@ -168,7 +172,7 @@ const share = L.control({ position: "topright" });
 share.onAdd = () => {
   const button = L.DomUtil.create("button", "share-button");
   button.textContent = "🔗 分享行程";
-  button.title = "复制带着你的 ♡、行程设置和标红州的链接";
+  button.title = `复制带着你的${KEPT}的链接`;
   L.DomEvent.disableClickPropagation(button);
   button.addEventListener("click", () =>
     navigator.clipboard.writeText(shareLink()).then(
@@ -183,10 +187,10 @@ function drawLegend() {
   const all = !filters.cats.size;
   const cat = ([name, [icon, colour]]) =>
     `<div class="pick ${all || filters.cats.has(name) ? "" : "off"}" data-cat="${name}"><i style="background:${colour};border-radius:50%"></i>${icon} ${name}（${POIS.filter((p) => p.cat === name).length}）</div>`;
-  legend.getContainer().innerHTML = `<div><span class="top-pin still">★</span> 全墨十大必去</div><b>景点种类</b> <span class="sub">点击筛选</span>${Object.entries(CATS).map(cat).join("")}
+  legend.getContainer().innerHTML = `<div><span class="top-pin still">★</span> ${COUNTRY.top}</div><b>景点种类</b> <span class="sub">点击筛选</span>${Object.entries(CATS).map(cat).join("")}
     <div class="pick ${all ? "off" : ""}" data-cat=""><i></i>${all ? "显示全部" : "✕ 清除筛选"}</div><hr>
-    <div><i style="background:#ff3b30;opacity:.6"></i>危险区域</div><div><i style="border:1.5px dashed #ff9500"></i>部分地区有警告</div>
-    <div><i style="border:1.5px dashed #ea4335"></i>所选城市的边界（市镇）</div>
+    ${SAFETY ? '<div><i style="background:#ff3b30;opacity:.6"></i>危险区域</div><div><i style="border:1.5px dashed #ff9500"></i>部分地区有警告</div>' : ""}
+    <div><i style="border:1.5px dashed #ea4335"></i>所选城市的边界</div>
     <div><i style="background:#007aff;border-radius:50%"></i>城市（放大看景点）</div>`;
 }
 
@@ -222,7 +226,7 @@ function drawFests() {
   }
 }
 map.on("zoomend", () => {
-  map.getContainer().classList.toggle("far", map.getZoom() < 7);
+  map.getContainer().classList.toggle("far", map.getZoom() < HOME_ZOOM + 2);
   drawPois();
 });
 map.getContainer().classList.add("far");
@@ -274,7 +278,7 @@ function drawTrip() {
       .on("click", () => go({ type: "city", id: r.city.id })).addTo(tripLayer));
 }
 
-const ENTER_ZOOM = 7, LEAVE_ZOOM = 5;
+const ENTER_ZOOM = HOME_ZOOM + 2, LEAVE_ZOOM = HOME_ZOOM;
 const inRing = (ring, x, y) => ring.reduce((inside, [x1, y1], i) => {
   const [x2, y2] = ring[(i + 1) % ring.length];
   return y1 > y !== y2 > y && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1 ? !inside : inside;
@@ -292,17 +296,18 @@ map.on("moveend", () => {
 function focus(v) {
   if (v.type === "state") {
     const shape = shapes[v.id];
-    if (shape) map.flyToBounds(shape.getBounds(), { maxZoom: 8, duration: 0.8 });
+    if (shape) map.flyToBounds(shape.getBounds(), { maxZoom: HOME_ZOOM + 3, duration: 0.8 });
   }
   if (v.type === "city") map.flyTo([CITIES[v.id].lat, CITIES[v.id].lng], 11, { duration: 0.8 });
   if (v.type === "poi") map.flyTo([POIS[v.id].lat, POIS[v.id].lng], Math.max(map.getZoom(), 13), { duration: 0.8 });
 }
 
 // ── pieces of the panel ──
+const stateName = (s) => (/[州区城]$/.test(s.zh) ? s.zh : `${s.zh}州`); // 尤卡坦 -> 尤卡坦州; 纽约州, 墨西哥城 as they are
 // A month's target ("poi:<name>", "city:<id>", "state:<code>") -> where it leads.
 function resolve(target) {
   const [type, key] = target.split(":");
-  if (type === "state") return { go: target, zh: `${STATES[key].zh}州`, state: key };
+  if (type === "state") return { go: target, zh: stateName(STATES[key]), state: key };
   if (type === "city") return { go: target, ...CITIES[key] };
   const p = POIS.find((x) => x.zh === key);
   return { ...p, go: `poi:${p.id}` };
@@ -319,7 +324,7 @@ function seasonBox(state, targets) {
 }
 const stars = (n) => `<span class="stars">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
 const scores = (p) => `<span class="score">景点 ${stars(p.own)}</span> <span class="score">带老小 ${stars(p.stars)}</span>`;
-const topLine = (p) => (p.top ? `<div class="top">★ 全墨十大必去 · 第 ${p.top} · ${esc(TOP[p.zh])}</div>` : "");
+const topLine = (p) => (p.top ? `<div class="top">★ ${COUNTRY.top} · 第 ${p.top} · ${esc(TOP[p.zh])}</div>` : "");
 const famTags = (p) => ["kids", "elders"].map((k) => `<span class="tag ${FAM_CLASS[p[k]]}">${FAM[k][p[k]]}</span>`).join("");
 function stateTags(s) {
   const tags = [];
@@ -352,19 +357,19 @@ function filtersBox() {
   const chip = (cat) => `<button class="chip ${filters.cats.has(cat) ? "on" : ""}" data-cat="${cat}">${CATS[cat][0]} ${cat}</button>`;
   const check = (key, text) => `<label class="check"><input type="checkbox" data-filter="${key}" ${filters[key] ? "checked" : ""}>${text}</label>`;
   return `<div class="box"><div class="chips">${Object.keys(CATS).map(chip).join("")}</div>
-    ${check("kids", "适合小孩")}${check("elders", "适合老人")}${check("safe", "不看危险区域")}
+    ${check("kids", "适合小孩")}${check("elders", "适合老人")}${SAFETY ? check("safe", "不看危险区域") : ""}
     <label class="check"><select data-filter="by"><option value="stars" ${filters.by === "stars" ? "selected" : ""}>按带老小的分</option><option value="own" ${filters.by === "own" ? "selected" : ""}>按景点本身的分</option></select></label>
     <label class="check"><select data-filter="stars">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${filters.stars === n ? "selected" : ""}>${n} 星起</option>`).join("")}</select></label></div>`;
 }
 function links(name, zh, place, wiki, official) {
   const page = WIKI[wiki]?.title;
   return `<div class="links">
-    ${official === undefined ? "" : official ? `<a class="main" target="_blank" rel="noopener" href="${esc(official)}">官网 / 购票</a>` : `<a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(`${name} ${place} sitio oficial boletos`)}">搜官网 / 购票</a>`}
+    ${official === undefined ? "" : official ? `<a class="main" target="_blank" rel="noopener" href="${esc(official)}">官网 / 购票</a>` : `<a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(`${name} ${place} ${COUNTRY.official}`)}">搜官网 / 购票</a>`}
     <a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${q(`${name} ${place}`)}">图片</a>
-    <a target="_blank" rel="noopener" href="https://www.xiaohongshu.com/search_result?keyword=${q(`墨西哥 ${zh}`)}">小红书游记</a>
-    <a target="_blank" rel="noopener" href="https://www.mafengwo.cn/search/q.php?q=${q(`墨西哥 ${zh}`)}">马蜂窝游记</a>
+    <a target="_blank" rel="noopener" href="https://www.xiaohongshu.com/search_result?keyword=${q(`${COUNTRY.search} ${zh}`)}">小红书游记</a>
+    <a target="_blank" rel="noopener" href="https://www.mafengwo.cn/search/q.php?q=${q(`${COUNTRY.search} ${zh}`)}">马蜂窝游记</a>
     <a target="_blank" rel="noopener" href="https://www.tripadvisor.com/Search?q=${q(`${name} ${place}`)}">TripAdvisor</a>
-    <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q(`${name} ${place} Mexico`)}">谷歌地图</a>
+    <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q(`${name} ${place} ${COUNTRY.en}`)}">谷歌地图</a>
     ${page ? `<a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/${q(page)}">维基百科</a>` : ""}</div>`;
 }
 const hero = (img, note) => (img ? `<img class="hero" src="${img}" alt=""><p class="sub">图：Wikipedia / Wikimedia Commons${note}</p>` : "");
@@ -390,7 +395,7 @@ function pageHtml(page) {
   const section = (b, i) => `<section id="page${i}"><h2>${esc(b.title)}</h2><ul class="${page.timeline && !i ? "timeline" : "points"}">${b.list.map(line).join("")}</ul>
       ${b.see.length ? `<div class="chips"><span class="sub">去看：</span>${b.see.map(chip).join("")}</div>` : ""}
       ${b.links?.length ? `<div class="chips"><span class="sub">核对：</span>${b.links.map(link).join("")}</div>` : ""}</section>`;
-  return `<button class="close" data-close title="关闭">✕</button><h1>${TRIP}：${esc(page.title)}</h1><p class="sub">${esc(page.note)}</p>
+  return `<button class="close" data-close title="关闭">✕</button><h1>${COUNTRY.zh}：${esc(page.title)}</h1><p class="sub">${esc(page.note)}</p>
     <div class="chips">${page.sections.map((b, i) => `<button class="chip" data-jump="${i}">${esc(b.title)}</button>`).join("")}</div>` + page.sections.map(section).join("");
 }
 const BACK = '<button class="back" data-act="back">‹ 返回</button>';
@@ -400,9 +405,9 @@ function homeView() {
   const picks = POIS.filter((p) => p.stars === 5 && p.kids === 2 && p.elders === 2 && !danger.has(p.state) && shown(p));
   const alone = POIS.filter((p) => p.own >= 4 && p.own > p.stars && shown(p)).sort((a, b) => b.own - a.own || a.stars - b.stars);
   const states = Object.values(STATES).sort((a, b) => POIS.filter((p) => p.state === b.code).length - POIS.filter((p) => p.state === a.code).length);
-  return `<h3>★ 全墨十大必去</h3>${POIS.filter((p) => p.top).sort((a, b) => a.top - b.top).map((p) => `<div class="row" data-go="poi:${p.id}"><span class="top-pin still">${p.top}</span><div class="grow"><b>${esc(p.zh)}</b> <span class="sub">${esc(CITIES[p.city].zh)}</span><br><span class="sub">${esc(TOP[p.zh])}</span></div>${heart(p)}</div>`).join("")}
+  return `<h3>★ ${COUNTRY.top}</h3>${POIS.filter((p) => p.top).sort((a, b) => a.top - b.top).map((p) => `<div class="row" data-go="poi:${p.id}"><span class="top-pin still">${p.top}</span><div class="grow"><b>${esc(p.zh)}</b> <span class="sub">${esc(CITIES[p.city].zh)}</span><br><span class="sub">${esc(TOP[p.zh])}</span></div>${heart(p)}</div>`).join("")}
     ${filtersBox()}
-    <h3>全家首选 · 5 星、老人小孩都合适、不在危险区（${picks.length}）</h3>${picks.map(poiCard).join("")}
+    <h3>全家首选 · 5 星、老人小孩都合适${SAFETY ? "、不在危险区" : ""}（${picks.length}）</h3>${picks.map(poiCard).join("")}
     <details><summary class="sub" style="margin:14px 0 8px">不带老人小孩自己值得去 · 景点 4 星以上，且比带老小的分高（${alone.length}）</summary>${alone.map(poiCard).join("")}</details>
     <h3>按州浏览 · ${states.length} 个州、${Object.keys(CITIES).length} 个城市、${POIS.length} 处景点玩乐</h3>${states.map(stateRow).join("")}
     <p class="sub">点地图上的州、城市或圆点也可以进入。每处有两个分：景点本身，和带老人小孩去。筛选和排序用哪个，在筛选框里切换。</p>`;
@@ -418,7 +423,7 @@ function cityView(c) {
   const s = STATES[c.state];
   const pois = POIS.filter((p) => p.city === c.id && shown(p)).sort(byStars);
   return `${BACK}${hero(photo(c), "")}<h2>${esc(c.zh)}</h2>
-    <div class="sub">${esc(c.es)} · <a href="#" data-go="state:${s.code}">${esc(s.zh)}州</a></div>
+    <div class="sub">${esc(c.es)} · <a href="#" data-go="state:${s.code}">${esc(stateName(s))}</a></div>
     ${dangerBox(s)}<p>${esc(c.intro)}</p>
     <div class="box"><b>攻略</b><p>${esc(c.tips)}</p></div>
     ${seasonBox(s.code, [`city:${c.id}`, `state:${s.code}`])}
@@ -462,11 +467,7 @@ function yearView() {
   return `<div class="box"><b>全年一览</b> <span class="sub">点月份看那个月去哪、注意什么</span>
       <div class="year">${head}${Object.entries(REGIONS).map(row).join("")}</div>
       <div class="sub"><span class="mo g2"></span>好 <span class="mo g1"></span>可以去 <span class="mo g0"></span>不建议</div></div>
-    <div class="box"><b>一句话</b><ul>
-      <li><b>11 月到 4 月</b>是旱季，哪里都好；其中 11 月和 1 月中到 3 月初最划算。</li>
-      <li><b>12 月 20 日 - 1 月 6 日、圣周（2027 年 3 月 21-28 日）、7 月中 - 8 月</b>：全国假期，贵而挤。</li>
-      <li><b>5 月</b>最热，<b>9 月</b>雨和飓风最多：带老人小孩尽量避开，或者只去高原城市。</li>
-      <li>雨季（6-10 月）不是整天下雨：上午晴，午后一场雷阵雨。高原反而凉快。</li></ul></div>
+    <div class="box"><b>一句话</b><ul>${YEAR.tips.map((tip) => `<li>${tip}</li>`).join("")}</ul></div>
     <h3>全年的节日与季节（${FESTIVALS.length}）</h3>${FESTIVALS.map(fest).join("")}`;
 }
 function monthView(m) {
@@ -490,7 +491,7 @@ function datesView() {
   const chip = (m) => `<button class="chip ${month === m ? "on" : ""}" data-month="${m}">${m ? `${m} 月` : "全年"}</button>`;
   return `<div class="chips">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(chip).join("")}</div>
     ${month ? monthView(MONTHS[month]) : yearView()}
-    <p class="sub">气温是常年平均，按七个大区粗分（瓦哈卡海岸看太平洋，瓜达拉哈拉看高原）。不固定的节日按 2027 年写。</p>`;
+    <p class="sub">${YEAR.note}</p>`;
 }
 function tripView() {
   const { route, days } = plan();
@@ -606,7 +607,7 @@ $("#panel").addEventListener("click", (e) => {
   }
   if (d.act === "back") return go(trail.pop() ?? { type: "home" }, false);
   if (d.act === "safety") tab = "safety";
-  if (d.act === "fresh") return location.replace(location.pathname); // the plain address: a clean start
+  if (d.act === "fresh") return location.replace(PLAIN); // the plain address: a clean start
   if (d.act === "share") {
     return navigator.clipboard.writeText(shareLink()).then(() => (el.textContent = "已复制 ✓"), () => (el.outerHTML = `<input class="field" value="${shareLink()}" onfocus="this.select()">`));
   }

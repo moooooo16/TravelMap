@@ -1,5 +1,5 @@
-// The data's shape. Every data file after this one only calls S, C, P or F.
-const TRIP = "墨西哥"; // the country this data folder is of
+// The data's shape, the same for every country. A country's files (data/<code>/) only call S, C, P or F.
+// es: a name in the country's own language (Spanish in Mexico, English in the United States).
 const STATES = {}, CITIES = {}, POIS = [], FESTIVALS = [];
 
 // A state. us: the US level 1-4; ca: Canada's regional advisory ("" = none); mine: on the family's own list.

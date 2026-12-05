@@ -9,7 +9,6 @@ body { display: flex; font: 14px/1.5 -apple-system, "PingFang SC", "Helvetica Ne
 #map { flex: 1; }
 header { padding: 14px 16px 0; background: var(--card); border-bottom: 1px solid var(--line); }
 h1 { margin: 0 0 10px; font-size: 22px; }
-h1 small { font-size: 13px; font-weight: 400; color: var(--muted); }
 h2 { margin: 0 0 2px; font-size: 20px; }
 h3 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
 #search, .field { width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: #e9e9ee; font: inherit; outline: none; }
@@ -103,7 +102,7 @@ span.mo { width: 12px; height: 12px; margin: 0 3px 0 8px; cursor: default; flex:
 .top-pin.still { display: inline-block; transform: none; flex: none; width: 22px; height: 22px; line-height: 22px; font-size: 12px; box-shadow: none; vertical-align: middle; }
 .top { margin: 3px 0; font-size: 12.5px; font-weight: 600; color: #a86a00; }
 .logo { width: 28px; height: 28px; vertical-align: -6px; margin-right: 8px; }
-h1 small { margin-left: 4px; padding: 2px 9px; border-radius: 20px; background: #e5f1ff; color: var(--blue); font-weight: 600; }
+#trip { margin-left: 4px; padding: 2px 9px; border-radius: 20px; background: #e5f1ff; font-size: 13px; font-weight: 600; }
 .strip { display: flex; gap: 6px; margin: 6px 0; overflow-x: auto; }
 .strip img { width: 72px; height: 54px; flex: none; object-fit: cover; border-radius: 6px; cursor: pointer; opacity: .7; }
 .strip img.on, .strip img:hover { opacity: 1; outline: 2px solid var(--blue); }
@@ -127,3 +126,8 @@ h1 small { margin-left: 4px; padding: 2px 9px; border-radius: 20px; background: 
 #reader a.chip { text-decoration: none; color: var(--blue); }
 @media (max-width: 760px) { #reader { padding: 20px 18px 32px; } }
 .share-button { padding: 8px 14px; border: 0; border-radius: 20px; background: var(--blue); color: #fff; font: 600 13px -apple-system, "PingFang SC", sans-serif; cursor: pointer; box-shadow: 0 1px 5px rgba(0, 0, 0, .3); }
+.home #search, .home #tabs, .home #trip { display: none; }
+a.row { color: inherit; }
+.flag { font-size: 30px; line-height: 1; }
+.country-pin { display: block; width: max-content; transform: translate(-50%, -50%); padding: 8px 16px; border-radius: 22px; background: #fff; color: var(--text); font: 600 15px -apple-system, "PingFang SC", sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.country-pin:hover { background: #f2f7ff; color: var(--blue); }

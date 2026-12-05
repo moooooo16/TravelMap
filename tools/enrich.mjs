@@ -1,20 +1,17 @@
-// Checks the data and fetches each Wikipedia title's photo and coordinates into data/wiki.js.
-//   node tools/enrich.mjs          run after editing anything in data/
+// Checks a country's data and fetches each Wikipedia title's photo and coordinates into data/<code>/wiki.js.
+//   node tools/enrich.mjs mx       run after editing anything in data/mx/
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { COUNTRY, DATA, data } from "./data.mjs";
 
-const DATA = new URL("../data/", import.meta.url);
-const FILES = ["base", "states", "yucatan", "central", "pacific", "north", "more", "festivals", "months", "links", "own", "top", "history", "guide"];
-const source = FILES.map((f) => readFileSync(new URL(`${f}.js`, DATA), "utf8")).join("\n");
-const { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES } = new Function(`${source}; return { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES };`)();
+const { STATES, CITIES, POIS, FESTIVALS, REGIONS, CLIMATE, MONTHS, LINKS, OWN, TOP, HISTORY, PAGES } = data;
 
 const FAR_KM = 50; // a Wikipedia coordinate further than this from ours is somebody's mistake
 const km = (a, b, c, d) => Math.hypot((a - c) * 111, (b - d) * 111 * Math.cos((a * Math.PI) / 180));
-const inMexico = (p) => p.lat > 14 && p.lat < 33 && p.lng > -118.5 && p.lng < -86;
 
 // Wikipedia answers "too many requests" in plain text: wait and ask again.
 async function api(url) {
   for (let wait = 3000; ; wait *= 2) {
-    const text = await (await fetch(url, { headers: { "User-Agent": "mexico-trip/1.0 (personal trip planner)" } })).text();
+    const text = await (await fetch(url, { headers: { "User-Agent": "tripmap/1.0 (personal trip planner)" } })).text();
     try {
       return JSON.parse(text);
     } catch {
@@ -28,14 +25,17 @@ const problems = [];
 for (const p of POIS) if (POIS.filter((x) => x.zh === p.zh).length > 1) problems.push(`two sights called ${p.zh}`); // likes and links go by name
 for (const c of Object.values(CITIES)) if (!STATES[c.state]) problems.push(`city ${c.id}: no state ${c.state}`);
 for (const p of POIS) if (!CITIES[p.city]) problems.push(`poi ${p.zh}: no city ${p.city}`);
-for (const p of [...POIS, ...Object.values(CITIES)]) if (!inMexico(p)) problems.push(`${p.zh}: outside Mexico (${p.lat}, ${p.lng})`);
+for (const p of [...POIS, ...Object.values(CITIES)]) if (!COUNTRY.inside(p)) problems.push(`${p.zh}: outside ${COUNTRY.zh} (${p.lat}, ${p.lng})`);
 for (const s of Object.values(STATES)) if (!Object.values(CITIES).some((c) => c.state === s.code)) problems.push(`state ${s.code}: no city`);
 for (const s of Object.keys(STATES)) if (Object.values(REGIONS).filter((r) => r.states.includes(s)).length !== 1) problems.push(`state ${s}: not in one region`);
 for (const [r, months] of Object.entries(CLIMATE)) if (months.length !== 12) problems.push(`climate ${r}: ${months.length} months`);
-MONTHS.forEach((m, i) => m?.best.forEach(([target]) => {
+// A target ("poi:<its Chinese name>", "city:<id>", "state:<code>") names one thing.
+const found = (target) => {
   const [type, key] = target.split(":");
-  const found = type === "state" ? STATES[key] : type === "city" ? CITIES[key] : POIS.filter((p) => p.zh === key).length === 1;
-  if (!found) problems.push(`month ${i}: nothing called ${target}`);
+  return type === "state" ? STATES[key] : type === "city" ? CITIES[key] : POIS.filter((p) => p.zh === key).length === 1;
+};
+MONTHS.forEach((m, i) => m?.best.forEach(([target]) => {
+  if (!found(target)) problems.push(`month ${i}: nothing called ${target}`);
 }));
 
 const titles = [...new Set([...POIS, ...Object.values(CITIES)].map((x) => x.wiki).filter(Boolean))];
@@ -97,6 +97,8 @@ for (const w of Object.values(WIKI)) {
   else if (en?.text) Object.assign(w, { about: cut(en.text), lang: "en", page: w.title });
 }
 
+writeFileSync(new URL("wiki.js", DATA), `// Written by tools/enrich.mjs: do not edit.\nconst WIKI = ${JSON.stringify(WIKI, null, 1)};\n`); // before the photos, which take an hour for a new country
+
 // More photos of each sight, kept in data/photos.js (one request a sight: only the new ones are asked).
 // A sight with a page of its own: the photos of the article. Else what Wikimedia Commons finds for its name.
 const photosFile = new URL("photos.js", DATA);
@@ -122,7 +124,7 @@ const PHOTOS = ${JSON.stringify(PHOTOS, null, 1)};
 for (const zh of Object.keys(PHOTOS)) if (!POIS.some((p) => p.zh === zh)) delete PHOTOS[zh];
 
 for (const zh of Object.keys(HISTORY)) if (!POIS.some((p) => p.zh === zh)) problems.push(`history: nothing called ${zh}`);
-for (const b of PAGES.flatMap((page) => page.sections)) for (const target of b.see) if (!POIS.some((p) => `poi:${p.zh}` === target)) problems.push(`background: nothing called ${target}`);
+for (const b of PAGES.flatMap((page) => page.sections)) for (const target of b.see) if (!found(target)) problems.push(`page: nothing called ${target}`);
 for (const zh of Object.keys(OWN)) if (!POIS.some((p) => p.zh === zh)) problems.push(`own score: nothing called ${zh}`);
 for (const zh of Object.keys(TOP)) if (!POIS.some((p) => p.zh === zh)) problems.push(`top ten: nothing called ${zh}`);
 for (const zh of Object.keys(LINKS)) if (POIS.filter((p) => p.zh === zh).length !== 1) problems.push(`link: nothing called ${zh}`);
@@ -130,7 +132,6 @@ for (const p of POIS) {
   const w = WIKI[p.wiki];
   if (w?.lat && km(p.lat, p.lng, w.lat, w.lng) > FAR_KM) problems.push(`${p.zh}: ours (${p.lat}, ${p.lng}), Wikipedia "${w.title}" (${w.lat}, ${w.lng})`);
 }
-writeFileSync(new URL("wiki.js", DATA), `// Written by tools/enrich.mjs: do not edit.\nconst WIKI = ${JSON.stringify(WIKI, null, 1)};\n`);
 
 const count = (list, key) => list.reduce((n, x) => ((n[key(x)] = (n[key(x)] ?? 0) + 1), n), {});
 console.log(`${Object.keys(STATES).length} states, ${Object.keys(CITIES).length} cities, ${POIS.length} sights, ${FESTIVALS.length} festivals`);
